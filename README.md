@@ -125,6 +125,37 @@ attribute. Boolean values toggle presence attributes such as `disabled`,
 `true` sets an empty value. String values are preserved. Other attributes,
 including `aria-*`, `data-*`, and `contenteditable`, keep `false` as `"false"`.
 
+## Element lifecycle
+
+Use `onMount` on a DOM element and import `onUnmount` to register cleanup.
+
+```jsx
+import { onUnmount } from 'woodjsx'
+
+function Clock() {
+  function start(element) {
+    const tick = () => { element.textContent = new Date().toLocaleTimeString() }
+    tick()
+    const timer = setInterval(tick, 1000)
+    onUnmount(element, () => clearInterval(timer))
+  }
+
+  return <time onMount={start} />
+}
+```
+
+`render()` first cleans up disconnected elements in the old subtree, then
+calls each pending `onMount(element)` once on connected elements. Moving a
+connected node preserves its registrations. You can register cleanup later,
+including from event handlers. Each registration runs once, in registration
+order for the same element. Register again if you reuse a removed node.
+
+Callbacks run synchronously. Returned promises are not awaited. If callbacks
+throw, the remaining callbacks still run and `render()` rejects with the error
+or an `AggregateError` for several failures. Direct DOM operations such as
+`element.remove()` bypass lifecycle handling. Reserve `data-onmount` and
+`data-onunmount` for WoodJSX.
+
 ## Router
 
 The framework includes a [small client-side router](src/router.js).

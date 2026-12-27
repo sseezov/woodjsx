@@ -1,4 +1,5 @@
-import { handlersTypes, registry } from './handlers';
+import { handlersTypes, registry } from './handlers.js';
+import { registerMount } from './lifecycle.js';
 
 // Boolean JSX values toggle these attributes; string values are kept as-is.
 const presenceAttributes = new Set([
@@ -10,7 +11,10 @@ const presenceAttributes = new Set([
 
 const setProps = (element, props) => {
   Object.entries(props).forEach(([key, value]) => {
-    if (handlersTypes.includes(key)) { // сетаем обработчик
+    if (key === 'onMount') {
+      registerMount(element, value);
+    }
+    else if (handlersTypes.includes(key)) { // сетаем обработчик
       const handlerId = registry.registerHandler(key, value);
       element.setAttribute(`data-${key.toLowerCase()}`, handlerId);
     }

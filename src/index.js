@@ -7,3 +7,4 @@ export { h, Fragment }
 export { render }
 export { Route, Routes, followLink, redirect, navigateBack, refreshPage }
 export { initWood }
+export { onUnmount } from './lifecycle.js'

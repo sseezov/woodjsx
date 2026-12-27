@@ -1,3 +1,5 @@
+import { runUnmount } from './lifecycle.js';
+
 export const registry = {
   _id: 0,
   generateId: function () { return ++this._id; },
@@ -19,14 +21,15 @@ export const registry = {
 
 export const handlersTypes = Object.keys(registry.handlers);
 
-// Inspect only the old subtree; newly created components may not be mounted yet.
-export function removeHandlers(nodes) {
-  const selector = handlersTypes.map((type) => `[data-${type.toLowerCase()}]`).join(',');
+const selector = ['[data-onunmount]', ...handlersTypes.map(type => `[data-${type.toLowerCase()}]`)].join(',');
 
+export function cleanRemovedNodes(nodes, errors) {
   for (const node of nodes) {
     if (node.nodeType !== 1 || node.isConnected) continue;
 
     for (const element of [node, ...node.querySelectorAll(selector)]) {
+      if (element.isConnected) continue;
+      runUnmount(element, errors);
       for (const type of handlersTypes) {
         const id = element.getAttribute(`data-${type.toLowerCase()}`);
         if (id !== null) delete registry.handlers[type][id];
