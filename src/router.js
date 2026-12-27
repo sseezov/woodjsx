@@ -37,7 +37,8 @@ function navigate(pathname) {
   let parts;
   try {
     parts = segments(pathname).map(decodeURIComponent);
-  } catch {
+  }
+  catch {
     parts = [];
   }
 
@@ -61,7 +62,8 @@ export const mountRoute = async () => {
   const { component, mountTo, errorComponent } = route;
   try {
     render(mountTo, await component(params));
-  } catch (error) {
+  }
+  catch (error) {
     if (!errorComponent) throw error;
     render(mountTo, await errorComponent({ error }));
   }

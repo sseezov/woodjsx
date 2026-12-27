@@ -1,12 +1,13 @@
 import { handlersTypes, registerHandler } from './handlers.js';
 import { registerMount } from './lifecycle.js';
 
-// Boolean JSX values toggle these attributes; string values are kept as-is.
-const presenceAttributes = new Set([
-  'allowfullscreen', 'async', 'autofocus', 'autoplay', 'checked', 'controls',
+// HTML attributes whose presence determines their value.
+const booleanAttributes = new Set([
+  'allowfullscreen', 'alpha', 'async', 'autofocus', 'autoplay', 'checked', 'controls',
   'default', 'defer', 'disabled', 'formnovalidate', 'inert', 'ismap', 'itemscope',
   'loop', 'multiple', 'muted', 'nomodule', 'novalidate', 'open', 'playsinline',
-  'readonly', 'required', 'reversed', 'selected', 'capture', 'download', 'hidden',
+  'readonly', 'required', 'reversed', 'selected', 'shadowrootclonable',
+  'shadowrootdelegatesfocus', 'shadowrootserializable',
 ]);
 
 const setProps = (element, props) => {
@@ -17,11 +18,19 @@ const setProps = (element, props) => {
     else if (handlersTypes.includes(key)) {
       registerHandler(element, key, value);
     }
-    else {
-      if (value === null || value === undefined) return;
-      const isPresenceAttribute = presenceAttributes.has(key.toLowerCase());
-      if (isPresenceAttribute && value === false) return;
-      element.setAttribute(key, isPresenceAttribute && value === true ? '' : value);
+    else if (value != null) {
+      const name = key.toLowerCase();
+      if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' && booleanAttributes.has(name)) {
+        if (value !== false && value !== 0) element.setAttribute(key, '');
+      }
+      else if (element.namespaceURI === 'http://www.w3.org/1999/xhtml'
+        && ['hidden', 'capture', 'download'].includes(name) && typeof value === 'boolean') {
+        // Preserve string values such as hidden="until-found" and download filenames.
+        if (value) element.setAttribute(key, '');
+      }
+      else {
+        element.setAttribute(key, String(value));
+      }
     }
   });
 };
