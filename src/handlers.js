@@ -1,112 +1,37 @@
-import { runUnmount } from './lifecycle.js';
+function eventType(type, { closest = false, capture = false, preventDefault = false } = {}) {
+  return { type, closest, capture, preventDefault, listeners: new WeakMap() };
+}
 
-export const registry = {
-  _id: 0,
-  generateId: function () { return ++this._id; },
-  registerHandler: function (type, handler) {
-    const id = this.generateId();
-    this.handlers[type][id] = handler;
-    return id;
-  },
-  handlers: {
-    onClick: {},
-    onSubmit: {},
-    onChange: {},
-    onInput: {},
-    onMouseEnter: {},
-    onMouseLeave: {},
-    onContextMenu: {},
-  },
+const events = {
+  onClick: eventType('click', { closest: true }),
+  onSubmit: eventType('submit', { preventDefault: true }),
+  onChange: eventType('change'),
+  onInput: eventType('input'),
+  onMouseEnter: eventType('mouseenter', { capture: true }),
+  onMouseLeave: eventType('mouseleave', { capture: true }),
+  onContextMenu: eventType('contextmenu', { closest: true, preventDefault: true }),
 };
 
-export const handlersTypes = Object.keys(registry.handlers);
+export const handlersTypes = Object.keys(events);
 
-const selector = ['[data-onunmount]', ...handlersTypes.map(type => `[data-${type.toLowerCase()}]`)].join(',');
+export function registerHandler(element, type, handler) {
+  events[type].listeners.set(element, handler);
+}
 
-export function cleanRemovedNodes(nodes, errors) {
-  for (const node of nodes) {
-    if (node.nodeType !== 1 || node.isConnected) continue;
-
-    for (const element of [node, ...node.querySelectorAll(selector)]) {
-      if (element.isConnected) continue;
-      runUnmount(element, errors);
-      for (const type of handlersTypes) {
-        const id = element.getAttribute(`data-${type.toLowerCase()}`);
-        if (id !== null) delete registry.handlers[type][id];
-      }
-    }
+function closestHandler(element, listeners) {
+  while (element) {
+    if (listeners.has(element)) return listeners.get(element);
+    element = element.parentElement;
   }
 }
 
-export const initListeners = () => {
-  const { handlers } = registry;
-
-  const handleClick = (e) => {
-    const { onclick } = e.target.closest('[data-onclick]')
-      ? e.target.closest('[data-onclick]').dataset
-      : { handler: null };
-    if (handlers.onClick[onclick]) {
-      handlers.onClick[onclick](e);
-    }
-  };
-
-  const handleSubmit = (e) => {
-    const { onsubmit } = e.target.dataset;
-
-    if (handlers.onSubmit[onsubmit]) {
-      e.preventDefault();
-      handlers.onSubmit[onsubmit](e);
-    }
-  };
-
-  const handleChange = (e) => {
-    const { onchange } = e.target.dataset;
-    if (handlers.onChange[onchange]) {
-      handlers.onChange[onchange](e);
-    }
-  };
-
-  const handleInput = (e) => {
-    const { oninput } = e.target.dataset;
-    if (handlers.onInput[oninput]) {
-      handlers.onInput[oninput](e);
-    }
-  };
-
-  const handleMouseEnter = (e) => {
-    if (e.target.dataset) {
-      const { onmouseenter } = e.target.dataset;
-      if (handlers.onMouseEnter[onmouseenter]) {
-        handlers.onMouseEnter[onmouseenter](e);
-      }
-    }
-  };
-
-  const handleMouseLeave = (e) => {
-    if (e.target.dataset) {
-      const { onmouseleave } = e.target.dataset;
-      if (handlers.onMouseLeave[onmouseleave]) {
-        handlers.onMouseLeave[onmouseleave](e);
-      }
-    }
-  };
-
-  const handleContextMenu = (e) => {
-    const { oncontextmenu } = e.target.closest('[data-oncontextmenu]')
-      ? e.target.closest('[data-oncontextmenu]').dataset
-      : { handler: null };
-
-    if (handlers.onContextMenu[oncontextmenu]) {
-      e.preventDefault();
-      handlers.onContextMenu[oncontextmenu](e);
-    }
-  };
-
-  document.addEventListener('click', handleClick);
-  document.addEventListener('submit', handleSubmit);
-  document.addEventListener('change', handleChange);
-  document.addEventListener('input', handleInput);
-  document.addEventListener('mouseenter', handleMouseEnter, true);
-  document.addEventListener('mouseleave', handleMouseLeave, true);
-  document.addEventListener('contextmenu', handleContextMenu);
-};
+export function initListeners() {
+  for (const { type, listeners, closest, capture, preventDefault } of Object.values(events)) {
+    document.addEventListener(type, event => {
+      const handler = closest ? closestHandler(event.target, listeners) : listeners.get(event.target);
+      if (!handler) return;
+      if (preventDefault) event.preventDefault();
+      handler(event);
+    }, capture);
+  }
+}

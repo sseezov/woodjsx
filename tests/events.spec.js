@@ -35,9 +35,9 @@ for (const [prop, type, tag] of events) {
   });
 }
 
-test('SVG handlers work and are removed when their elements are replaced', async ({ page }) => {
+test('SVG handlers delegate to the nearest element without adding handler attributes', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { h, render, registry } = core;
+    const { h, render } = core;
     const calls = [];
     const circle = h('circle', { onClick: () => calls.push('circle') });
     const svg = h('svg', { viewBox: '0 0 10 10', onClick: () => calls.push('svg') }, circle);
@@ -46,9 +46,9 @@ test('SVG handlers work and are removed when their elements are replaced', async
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const attributes = [svg.hasAttribute('data-onclick'), circle.hasAttribute('data-onclick'), svg.getAttribute('viewBox')];
     await render('#app', 'Empty');
-    return { calls, attributes, remaining: Object.keys(registry.handlers.onClick).length };
+    return { calls, attributes };
   });
-  expect(result).toEqual({ calls: ['circle', 'svg'], attributes: [true, true, '0 0 10 10'], remaining: 0 });
+  expect(result).toEqual({ calls: ['circle', 'svg'], attributes: [false, false, '0 0 10 10'] });
 });
 
 test('a form without onSubmit performs its normal GET navigation', async ({ page }) => {

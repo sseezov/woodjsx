@@ -1,6 +1,6 @@
 import { render } from './render.js';
 
-export let routes = [];
+const routes = [];
 
 const registerRoute = (route, mountTo, errorComponent) => {
   const { path, component } = route;
@@ -60,10 +60,10 @@ export const mountRoute = async () => {
   if (!route) throw new Error(`No route matches "${pathname}". Add a Route with path="*" for a not-found page.`);
   const { component, mountTo, errorComponent } = route;
   try {
-    await render(mountTo, await component(params));
+    render(mountTo, await component(params));
   } catch (error) {
     if (!errorComponent) throw error;
-    await render(mountTo, await errorComponent({ error }));
+    render(mountTo, await errorComponent({ error }));
   }
 };
 
@@ -94,6 +94,8 @@ export const refreshPage = () => {
   return mountRoute();
 };
 
-window.addEventListener('popstate', () => {
-  if (routes.length > 0) mountRoute();
-});
+export async function initRouter() {
+  if (!routes.length) return;
+  await mountRoute();
+  window.addEventListener('popstate', mountRoute);
+}

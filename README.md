@@ -104,11 +104,12 @@ Run `npx vite` to start the dev server or `npx vite build` to build the app.
 
 ## How updates work
 
-`render(selector, content)` replaces all children of the selected element.
+`render(container, content)` synchronously replaces all children of the container.
+Pass a CSS selector or a DOM element, and resolve any Promise before calling `render()`.
 It accepts a DOM node, text, or a promise resolving to either:
 
 ```jsx
-await render('#content', <Page />)
+render('#content', <Page />)
 ```
 
 Changing a variable does not update the page. Call `render()` for the part
@@ -151,7 +152,7 @@ including from event handlers. Each registration runs once, in registration
 order for the same element. Register again if you reuse a removed node.
 
 Callbacks run synchronously. Returned promises are not awaited. If callbacks
-throw, the remaining callbacks still run and `render()` rejects with the error
+throw, the remaining callbacks still run and `render()` throws the error
 or an `AggregateError` for several failures. Direct DOM operations such as
 `element.remove()` bypass lifecycle handling. Reserve `data-onmount` and
 `data-onunmount` for WoodJSX.
@@ -167,7 +168,8 @@ import { Route, Routes, followLink, redirect, navigateBack, refreshPage } from '
 
 `Routes` registers its `Route` children with a shared `mountTo` selector.
 Each `Route` takes a `path` and a `component`. Register routes while creating
-`App`; `initWood` mounts the matching page after the app layout is in the DOM.
+`App`; `initWood` mounts the matching page after the app layout is in the DOM. Call `initWood()` once per page.
+It subscribes to history changes only when routes are registered.
 Use `redirect(path)` to navigate, `navigateBack()` to go back, and
 `refreshPage()` to render the current route again.
 

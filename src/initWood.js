@@ -1,11 +1,14 @@
 import { initListeners } from './handlers.js';
 import { render } from './render.js';
-import { mountRoute, routes } from './router.js';
+import { initRouter } from './router.js';
+
+let started = false;
 
 export async function initWood(App, selector) {
-  await render(selector, App());
-  if (routes.length > 0) {
-    mountRoute();
-  }
+  if (started) throw new Error('WoodJSX: initWood() may only be called once');
+  started = true;
+
+  render(selector, await App());
+  await initRouter();
   initListeners();
 }

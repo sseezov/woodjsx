@@ -1,25 +1,8 @@
 import { test, expect } from './fixtures.js';
 
-test('route changes clean the old page without removing unmounted components', async ({ page }) => {
-  expect(await page.evaluate(async () => {
-    const { h, Routes, Route, mountRoute, registry } = core;
-    const pending = h('button', { onClick: () => {} }, 'Pending');
-    Routes({ mountTo: '#app', children: [
-      Route({ path: '/first', component: () => h('button', { onClick: () => {} }, 'First') }),
-      Route({ path: '/second', component: () => h('button', { onClick: () => {} }, 'Second') }),
-    ] });
-    history.replaceState({}, '', '/first');
-    await mountRoute();
-    history.replaceState({}, '', '/second');
-    await mountRoute();
-    return document.querySelector('#app').textContent === 'Second' &&
-      Object.keys(registry.handlers.onClick).length === 2 &&
-      !!registry.handlers.onClick[pending.dataset.onclick];
-  })).toBe(true);
-});
 test('redirect, back and refresh handle dynamic routes and async pages', async ({ page }) => {
   await page.evaluate(async () => {
-    const { h, Routes, Route, mountRoute } = core;
+    const { h, Routes, Route, initRouter } = core;
     window.visits = 0;
     Routes({ mountTo: '#app', children: [
       Route({ path: '/home', component: () => h('h1', null, 'Home') }),
@@ -29,7 +12,7 @@ test('redirect, back and refresh handle dynamic routes and async pages', async (
       } }),
     ] });
     history.replaceState({}, '', '/home');
-    await mountRoute();
+    await initRouter();
   });
   await expect(page.getByRole('heading')).toHaveText('Home');
   await page.evaluate(() => core.redirect('/users/42/'));
@@ -83,7 +66,6 @@ for (const asyncPage of [false, true]) {
       await redirect('/broken');
     }, asyncPage);
     await expect(page.getByRole('alert')).toHaveText('Page failed');
-    expect(await page.evaluate(() => Object.keys(core.registry.handlers.onClick).length)).toBe(0);
     await page.evaluate(() => core.refreshPage());
     await expect(page.getByRole('alert')).toHaveText('Page failed');
     await page.evaluate(() => core.redirect('/home'));

@@ -20,7 +20,7 @@ export function onUnmount(element, callback) {
   unmounts.get(element).push(callback);
 }
 
-export function runUnmount(element, errors) {
+function runUnmount(element, errors) {
   const callbacks = unmounts.get(element);
   if (!callbacks) return;
   unmounts.delete(element);
@@ -31,6 +31,16 @@ export function runUnmount(element, errors) {
     }
     catch (error) {
       errors.push(error);
+    }
+  }
+}
+
+export function cleanRemovedNodes(nodes, errors) {
+  for (const node of nodes) {
+    if (node.nodeType !== 1 || node.isConnected) continue;
+
+    for (const element of [node, ...node.querySelectorAll('[data-onunmount]')]) {
+      if (!element.isConnected) runUnmount(element, errors);
     }
   }
 }
