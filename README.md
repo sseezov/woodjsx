@@ -1,10 +1,35 @@
 # WoodJSX
 
-A small JSX framework that creates real DOM nodes. No virtual DOM, hooks,
-automatic reactivity, or runtime dependencies.
+WoodJSX creates real DOM nodes from JSX. Components are functions. State is
+ordinary JavaScript. The runtime has zero dependencies.
 
-Components are plain functions. State is ordinary JavaScript. You decide
-when to update the UI by calling `render()` or using the DOM API directly.
+## Core principles
+
+- JSX runs immediately. Inserting a node twice moves it to the second parent.
+- Update the smallest affected subtree with `render()`. For changes like
+  `input.value`, use the DOM directly to keep focus and selection.
+- Own timers, workers and requests in the element that needs them.
+- Use closures and explicit updates. WoodJSX has no hooks, virtual DOM,
+  automatic reactivity or keyed list reconciliation.
+
+## Public API
+
+Import from `woodjsx`. This guide targets 1.0. Check `npm ls woodjsx` in
+existing apps and generated templates before using version-specific features.
+
+| Export | Result | Contract |
+| --- | --- | --- |
+| `h(tag, props, ...children)` | Node or component result | Classic JSX factory |
+| `Fragment` | `'Fragment'` | Factory marker for `<>...</>` |
+| `initWood(App, container)` | `Promise<void>` | Mount layout, await initial route, then enable events |
+| `render(container, content)` | `void` | Replace children synchronously |
+| `onUnmount(element, cleanup)` | `void` | Register a zero-argument cleanup function |
+| `Route({ path, component, errorComponent? })` | Route definition | Describe one page |
+| `Routes({ mountTo, children, errorComponent? })` | `void` | Register an array of route definitions |
+| `redirect(path)` | `Promise<void>` | Push history and mount the destination |
+| `refreshPage()` | `Promise<void>` | Remount the current route |
+| `navigateBack()` | `void` | Request browser history traversal |
+| `followLink(event)` | `Promise<void>` or `undefined` | Handle eligible link clicks |
 
 ## Quick start
 
@@ -15,15 +40,20 @@ install dependencies, and start the dev server:
 npx --yes degit sseezov/woodjsx-template my-app && cd my-app && npm install && npm run dev
 ```
 
+Check the generated package.json for the WoodJSX version. For 1.0, use the
+manual setup with a 1.0 package.
+
 Replace `my-app` with your project directory name. `degit` downloads the template
 without its Git history, so there is no `.git` directory to remove.
 
 ## Manual setup
 
-Install WoodJSX and Vite in your project:
+Install WoodJSX and Vite in your project. For a local checkout, run
+`npm pack` in the framework directory and substitute the resulting tarball
+path for `woodjsx@^1` in the first command.
 
 ```sh
-npm install woodjsx
+npm install woodjsx@^1
 npm install -D vite@8
 ```
 
@@ -75,7 +105,7 @@ Create `src/index.js`:
 import { initWood } from 'woodjsx'
 import App from './App.jsx'
 
-initWood(App, '#app')
+await initWood(App, '#app')
 ```
 
 Create `src/App.jsx`:
@@ -102,29 +132,112 @@ export default function App() {
 
 Run `npx vite` to start the dev server or `npx vite build` to build the app.
 
-## How updates work
+## JSX
 
-`render(container, content)` synchronously replaces all children of the container.
-Pass a CSS selector or a DOM element, and resolve any Promise before calling `render()`.
-It accepts a DOM node, text, or a promise resolving to either:
+Use `class`, `for` and HTML attribute names. A function component receives
+one props object. Its `children` property is an array, even for one child.
+Each factory call flattens child arrays one level. Use `flatMap` when
+each item produces several siblings.
 
 ```jsx
-render('#content', <Page />)
+function Panel({ title, children }) {
+  return <section><h2>{title}</h2>{children}</section>
+}
+
+function Inbox({ messages, busy }) {
+  return (
+    <Panel title="Inbox">
+      {busy ? <p>Loading…</p> : []}
+      <ul>{messages.map(message => <li>{message.subject}</li>)}</ul>
+    </Panel>
+  )
+}
 ```
 
-Changing a variable does not update the page. Call `render()` for the part
-that needs updating. Replacing a component runs its function again, so keep
-state outside it when that state needs to survive a replacement.
+| Child expression | DOM result |
+| --- | --- |
+| `{[]}` | Zero nodes |
+| `{''}` | Empty text node |
+| `{false}`, `{true}`, `{null}`, `{undefined}`, `{0}` | Literal text from `String(value)` |
+| `{node}` | The same node, moved if already attached |
+| `<>...</>` | A DocumentFragment whose children move into the parent |
 
-Components accept props and can return fragments (`<>...</>`). JSX uses
-HTML attributes such as `class`. For conditional content, use
-`condition ? <Content /> : ''`: values such as `false` and `null` become text.
+### Attributes
 
-Attribute values `0` and `''` are preserved; `null` and `undefined` omit the
-attribute. Boolean values toggle presence attributes such as `disabled`,
-`checked`, `hidden`, `download`, and `capture`: `false` omits the attribute and
-`true` sets an empty value. String values are preserved. Other attributes,
-including `aria-*`, `data-*`, and `contenteditable`, keep `false` as `"false"`.
+- `null` and `undefined` omit ordinary attributes. Other values become strings,
+  including `false` on `aria-*`, `data-*` and `contenteditable`.
+- For HTML boolean attributes such as `checked`, `disabled` and `required`,
+  `false`, numeric `0` and nullish values omit the attribute. Other values
+  set an empty attribute. Even `disabled="false"` disables the control.
+- For `hidden`, `download` and `capture`, booleans toggle presence and strings
+  retain their values, including `until-found` and filenames.
+- `key` and `ref` have no special meaning. Use `onMount` to access the element.
+- The factory uses the SVG namespace for `svg`, `path`, `circle`, `rect`,
+  `line`, `g`, `defs`, `use`, `text`, `tspan`, `ellipse`, `polygon` and
+  `polyline`. For other SVG tags use `document.createElementNS`.
+
+## Rendering and state
+
+`render(container, content)` accepts a CSS selector or an Element. It replaces
+the container’s children with one DOM node or text. Wrap siblings in a
+fragment. A missing target or a Promise passed as content throws synchronously.
+Resolve data before rendering. Keep nested JSX components synchronous.
+The app entry point, route components and route error components may be async.
+
+Keep instance state in a closure, as in the counter above. Each call to
+`App()` creates a new counter. To share state between siblings, keep it in
+their parent and pass values and callbacks as props. For state that must
+survive page replacement, use a longer-lived owner such as a module.
+After a mutation, explicitly update each affected view.
+
+## Events
+
+WoodJSX delegates seven JSX events to `document`. Each event invokes at most
+one WoodJSX handler. Automatic cancellation applies only if a handler exists.
+
+| JSX prop | DOM event | Handler lookup | Cancel default |
+| --- | --- | --- | --- |
+| `onClick` | click | Target or nearest ancestor | No |
+| `onContextMenu` | contextmenu | Target or nearest ancestor | Yes |
+| `onSubmit` | submit | Target | Yes |
+| `onChange` | change | Target | No |
+| `onInput` | input | Target | No |
+| `onMouseEnter` | mouseenter | Target, capture phase | No |
+| `onMouseLeave` | mouseleave | Target, capture phase | No |
+
+During dispatch `event.currentTarget` is the document. For a button with
+nested markup, find the button before any asynchronous work.
+
+```jsx
+function SaveButton({ save }) {
+  async function submit(event) {
+    const button = event.target.closest('button')
+    button.disabled = true
+    try {
+      await save()
+    } finally {
+      button.disabled = false
+    }
+  }
+
+  return <button type="button" onClick={submit}><span>Save</span></button>
+}
+```
+
+For other events attach a native listener. Clean up long-lived targets.
+
+```jsx
+import { onUnmount } from 'woodjsx'
+
+function Shortcuts({ handleKey }) {
+  function mount(element) {
+    window.addEventListener('keydown', handleKey)
+    onUnmount(element, () => window.removeEventListener('keydown', handleKey))
+  }
+
+  return <aside onMount={mount}>Keyboard shortcuts enabled</aside>
+}
+```
 
 ## Element lifecycle
 
@@ -157,21 +270,70 @@ or an `AggregateError` for several failures. Direct DOM operations such as
 `element.remove()` bypass lifecycle handling. Reserve `data-onmount` and
 `data-onunmount` for WoodJSX.
 
-## Router
+## Async data loading
 
-The framework includes a [small client-side router](src/router.js).
-Import route components and navigation helpers directly from the package:
+Return a loading block immediately. Register cancellation before the first
+`await`. Check the block again after asynchronous work so an old response
+cannot update a later page.
 
-```js
-import { Route, Routes, followLink, redirect, navigateBack, refreshPage } from 'woodjsx'
+```jsx
+import { onUnmount, render } from 'woodjsx'
+
+function UsersPage() {
+  async function load(container) {
+    const controller = new AbortController()
+    const { signal } = controller
+    onUnmount(container, () => controller.abort())
+
+    try {
+      const response = await fetch('/api/users', { signal })
+      if (!response.ok) throw new Error('Request failed')
+      const users = await response.json()
+      if (signal.aborted || !container.isConnected) return
+      render(container, <ul>{users.map(user => <li>{user.name}</li>)}</ul>)
+    } catch {
+      if (!signal.aborted && container.isConnected) {
+        render(container, 'Could not load users.')
+      }
+    }
+  }
+
+  return <section onMount={load}>Loading…</section>
+}
 ```
 
-`Routes` registers its `Route` children with a shared `mountTo` selector.
-Each `Route` takes a `path` and a `component`. Register routes while creating
-`App`; `initWood` mounts the matching page after the app layout is in the DOM. Call `initWood()` once per page.
-It subscribes to history changes only when routes are registered.
-Use `redirect(path)` to navigate, `navigateBack()` to go back, and
-`refreshPage()` to render the current route again.
+## Router
+
+Register routes once before initialization or inside the root function.
+`Routes` registers definitions as a side effect. Keep the registration
+outside the returned DOM. The following example replaces the counter app.
+
+```jsx
+import { Route, Routes, followLink } from 'woodjsx'
+
+export default function App() {
+  Routes({
+    mountTo: '#page',
+    children: [
+      Route({ path: '/', component: () => <h1>Home</h1> }),
+      Route({ path: '/users/:id', component: ({ id }) => <h1>User {id}</h1> }),
+      Route({ path: '*', component: () => <h1>Page not found</h1> }),
+    ],
+  })
+
+  return <>
+    <a href="/" onClick={followLink}>Home</a>
+    <a href="/users/42" onClick={followLink}>User 42</a>
+    <main id="page" />
+  </>
+}
+```
+
+Call `await initWood(App, '#app')` once. A second call rejects even after a
+failed first attempt. With routes registered, initialization mounts the
+current page and subscribes to `popstate`. The router matches the pathname
+in registration order and removes a single trailing slash from non-root
+URLs. Serve the app entry HTML on direct visits to client routes.
 
 ### Route parameters and links
 
@@ -181,6 +343,8 @@ to its component. For example, `/courses/web/lessons/hello%20world` passes
 Malformed URL encoding follows the missing-page rules below.
 
 ```jsx
+import { followLink } from 'woodjsx'
+
 function LessonPage({ courseId, lessonId }) {
   return <a href={`/courses/${encodeURIComponent(courseId)}`} onClick={followLink}>
     Back to course from {lessonId}
@@ -217,6 +381,28 @@ Without an error component, the error propagates. Errors from the error componen
 also propagate. An unknown URL without a `*` route throws a descriptive error.
 `redirect()` and `refreshPage()` return the promise for mounting the page.
 
+## Common mistakes
+
+| Symptom | Fix |
+| --- | --- |
+| A conditional displays “false” | Replace `visible && <Panel />` with `visible ? <Panel /> : []` |
+| A CSS class has no effect | Use `class` in JSX |
+| A counter resets | Keep its owner mounted and render only the value |
+| Clicking a nested icon breaks a button | Use `event.target.closest('button')` |
+| A keyboard handler never fires | Register `keydown` with `addEventListener` |
+| A timer survives navigation | Register cleanup and replace the subtree through `render()` |
+| A Promise appears as text inside JSX | Resolve it before creating child nodes |
+| A page displays “undefined” | Move route registration outside the returned JSX |
+
+## TypeScript
+
+The package includes `index.d.ts`. For TSX use `"jsx": "preserve"`,
+`"jsxFactory": "h"`, `"jsxFragmentFactory": "Fragment"` and DOM libraries.
+Import `h` and `Fragment` in TSX files so TypeScript can resolve `h.JSX`.
+When using explicit imports throughout the app, remove `jsxInject` from
+the Vite example to avoid duplicate imports. The declarations cover the
+public API, supported JSX events and common HTML and SVG attributes.
+
 ## Tests
 
 Browser tests run in Chromium using Playwright. Set up once:
@@ -228,13 +414,11 @@ npx playwright install chromium
 
 Run `npm test`, or `npm run test:headed` to see the browser.
 The test server starts and stops automatically; port 4178 must be free.
-Tests cover JSX, events, rendering and handler cleanup, and routing.
+Tests cover JSX, events, rendering and lifecycle cleanup, and routing.
 
 Tests and development dependencies are not included in the published package.
 Use `npm pack --dry-run` to inspect its contents without publishing.
 
-## Status
+## License
 
-Under active development, before 1.0. The API may change.
-
-MIT license.
+MIT.
