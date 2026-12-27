@@ -15,23 +15,52 @@ export const Routes = (data) => {
 
 export const Route = (data) => data;
 
-const navigate = (pathname) => (routes
-  .find((route) => {
-    if (route.path === '*') return false;
-    const pattern = route.path.replace(/:[^/]+/g, '([^/]+)') + '/?$';
-    const regex = new RegExp('^' + pattern);
-    return regex.test(pathname);
-  }) ?? routes.find((route) => route.path === '*'));
+const segments = (path) => path.replace(/\/$/, '').split('/');
+
+function matchRoute(path, parts) {
+  const pattern = segments(path);
+  if (pattern.length !== parts.length) return null;
+
+  /** @type {Record<string, string>} */
+  const params = {};
+  for (const [index, segment] of pattern.entries()) {
+    if (segment.startsWith(':')) {
+      if (!parts[index]) return null;
+      params[segment.slice(1)] = parts[index];
+    }
+    else if (segment !== parts[index]) return null;
+  }
+  return params;
+}
+
+function navigate(pathname) {
+  let parts;
+  try {
+    parts = segments(pathname).map(decodeURIComponent);
+  } catch {
+    parts = [];
+  }
+
+  for (const route of routes) {
+    if (route.path === '*') continue;
+    const params = matchRoute(route.path, parts);
+    if (params) return { route, params };
+  }
+  return { route: routes.find(route => route.path === '*'), params: {} };
+}
 
 export const mountRoute = async () => {
-  const href = (window.location.href).replace(/\/+$/, '');
-  if (window.location.href.at(-1) === '/') history.replaceState({}, '', href);
-  const { pathname } = new URL(href);
-  const route = navigate(pathname);
+  const { pathname } = window.location;
+  const { route, params } = navigate(pathname);
+  if (pathname !== '/' && pathname.endsWith('/') && !pathname.endsWith('//')) {
+    const url = new URL(window.location.href);
+    url.pathname = pathname.slice(0, -1);
+    history.replaceState(history.state, '', url.href);
+  }
   if (!route) throw new Error(`No route matches "${pathname}". Add a Route with path="*" for a not-found page.`);
   const { component, mountTo, errorComponent } = route;
   try {
-    await render(mountTo, await component());
+    await render(mountTo, await component(params));
   } catch (error) {
     if (!errorComponent) throw error;
     await render(mountTo, await errorComponent({ error }));
@@ -47,10 +76,24 @@ export const redirect = (route) => {
   return mountRoute();
 };
 
+export function followLink(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey
+    || event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
+
+  const link = event.target.closest('a[href]');
+  if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin
+    || link.hasAttribute('download') || link.hash || (link.target && link.target !== '_self')) return;
+
+  event.preventDefault();
+  return redirect(link.href);
+}
+
 export const refreshPage = () => {
   const currentUrl = window.location.href;
   history.replaceState({}, '', currentUrl);
   return mountRoute();
 };
 
-window.addEventListener('popstate', () => mountRoute());
+window.addEventListener('popstate', () => {
+  if (routes.length > 0) mountRoute();
+});

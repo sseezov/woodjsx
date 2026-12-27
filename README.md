@@ -131,7 +131,7 @@ The framework includes a [small client-side router](src/router.js).
 Import route components and navigation helpers directly from the package:
 
 ```js
-import { Route, Routes, redirect, navigateBack, refreshPage } from 'woodjsx'
+import { Route, Routes, followLink, redirect, navigateBack, refreshPage } from 'woodjsx'
 ```
 
 `Routes` registers its `Route` children with a shared `mountTo` selector.
@@ -139,6 +139,24 @@ Each `Route` takes a `path` and a `component`. Register routes while creating
 `App`; `initWood` mounts the matching page after the app layout is in the DOM.
 Use `redirect(path)` to navigate, `navigateBack()` to go back, and
 `refreshPage()` to render the current route again.
+
+### Route parameters and links
+
+A route such as `/courses/:courseId/lessons/:lessonId` passes decoded strings
+to its component. For example, `/courses/web/lessons/hello%20world` passes
+`{ courseId: 'web', lessonId: 'hello world' }`. Static segments match literally.
+Malformed URL encoding follows the missing-page rules below.
+
+```jsx
+function LessonPage({ courseId, lessonId }) {
+  return <a href={`/courses/${encodeURIComponent(courseId)}`} onClick={followLink}>
+    Back to course from {lessonId}
+  </a>
+}
+```
+
+Use `followLink` only for links handled by this app. Modified clicks, downloads,
+external links, links with fragments and other browsing targets keep native behavior.
 
 ### Missing pages and errors
 

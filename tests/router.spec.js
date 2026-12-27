@@ -126,3 +126,42 @@ test('missing handlers and failing error components propagate errors', async ({ 
     'Error component failed',
   ]);
 });
+
+test('route parameters decode once and static segments match literally', async ({ page }) => {
+  await page.evaluate(() => {
+    core.Routes({ mountTo: '#app', children: [
+      core.Route({ path: '/v1.0/:course/:lesson', component: ({ course, lesson }) => course + ':' + lesson }),
+      core.Route({ path: '*', component: () => 'Missing' }),
+    ] });
+    return core.redirect('/v1.0/a%2Fb/hello%20%2520/?x=1');
+  });
+  await expect(page.locator('#app')).toHaveText('a/b:hello %20');
+  await expect(page).toHaveURL(/hello%20%2520\?x=1$/);
+  for (const url of ['/v1x0/a/b', '/v1.0/a/%ZZ', '/v1.0//b']) {
+    await page.evaluate(url => core.redirect(url), url);
+    await expect(page.locator('#app')).toHaveText('Missing');
+  }
+});
+
+test('followLink handles nested clicks and leaves modified clicks alone', async ({ page }) => {
+  await page.evaluate(() => {
+    const { h, Routes, Route, followLink } = core;
+    Routes({ mountTo: '#app', children: [
+      Route({ path: '/home', component: () => h('a', { href: '/next', onClick: followLink }, h('span', null, 'Next')) }),
+      Route({ path: '/next', component: () => 'Done' }),
+    ] });
+    return core.redirect('/home');
+  });
+  expect(await page.locator('span').evaluate(span => {
+    const event = new MouseEvent('click', { ctrlKey: true, cancelable: true, bubbles: true });
+    let intercepted;
+    document.addEventListener('click', e => {
+      intercepted = e.defaultPrevented;
+      e.preventDefault();
+    }, { once: true });
+    span.dispatchEvent(event);
+    return intercepted;
+  })).toBe(false);
+  await page.locator('span').click();
+  await expect(page.locator('#app')).toHaveText('Done');
+});
