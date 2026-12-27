@@ -35,5 +35,5 @@ window.fixtures = {
   </>),
 };
 
-await initWood(() => '', '#app');
+initWood(() => '', '#app');
 window.core = { ...wood, ...handlers, ...router };

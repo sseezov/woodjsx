@@ -50,7 +50,7 @@ function navigate(pathname) {
   return { route: routes.find(route => route.path === '*'), params: {} };
 }
 
-export const mountRoute = async () => {
+export const mountRoute = () => {
   const { pathname } = window.location;
   const { route, params } = navigate(pathname);
   if (pathname !== '/' && pathname.endsWith('/') && !pathname.endsWith('//')) {
@@ -61,11 +61,11 @@ export const mountRoute = async () => {
   if (!route) throw new Error(`No route matches "${pathname}". Add a Route with path="*" for a not-found page.`);
   const { component, mountTo, errorComponent } = route;
   try {
-    render(mountTo, await component(params));
+    render(mountTo, component(params));
   }
   catch (error) {
     if (!errorComponent) throw error;
-    render(mountTo, await errorComponent({ error }));
+    render(mountTo, errorComponent({ error }));
   }
 };
 
@@ -96,8 +96,8 @@ export const refreshPage = () => {
   return mountRoute();
 };
 
-export async function initRouter() {
+export function initRouter() {
   if (!routes.length) return;
-  await mountRoute();
+  mountRoute();
   window.addEventListener('popstate', mountRoute);
 }

@@ -27,12 +27,36 @@ test('passing a Promise throws and keeps the mounted content', async ({ page }) 
   })).toEqual([true, 'Keep']);
 });
 
-test('initWood rejects repeated calls before running App', async ({ page }) => {
-  expect(await page.evaluate(async () => {
+test('initWood throws on repeated calls before running App', async ({ page }) => {
+  expect(await page.evaluate(() => {
     try {
-      await core.initWood(() => { throw new Error('App was called'); }, '#app');
+      core.initWood(() => { throw new Error('App was called'); }, '#app');
     } catch (error) {
       return error.message;
     }
   })).toMatch(/only be called once/);
+});
+
+test('nested components and Promise children fail before DOM replacement', async ({ page }) => {
+  expect(await page.evaluate(() => {
+    const { h, render } = core;
+    render('#app', 'Keep');
+    const invalid = [
+      () => h(async () => 'Late', null),
+      () => h('div', null, Promise.resolve('Late')),
+      () => h(() => Promise.reject(new Error('Failed')), null),
+    ];
+    return invalid.map(create => {
+      try { render('#app', create()); }
+      catch (error) { return [error.name, document.querySelector('#app').textContent]; }
+    });
+  })).toEqual(Array(3).fill(['TypeError', 'Keep']));
+});
+
+test('async app startup fails synchronously', async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const { initWood } = await import('/src/initWood.js?isolated-startup');
+    try { initWood(async () => 'Late', '#app'); }
+    catch (error) { return error.name; }
+  })).toBe('TypeError');
 });

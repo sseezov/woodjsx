@@ -3,6 +3,24 @@
 WoodJSX creates real DOM nodes from JSX. Components are functions. State is
 ordinary JavaScript. The runtime has zero dependencies.
 
+WoodJSX is small enough to read in one sitting. If anything is unclear,
+start with the [public exports](src/index.js) and follow the imports through
+the [source code](src/). You can also read the installed version directly
+in `node_modules/woodjsx/src/`.
+
+## Migrating from 1.0
+
+Version 1.1 changes the component contract. Root, nested, route and error
+components must return immediately. A Promise or thenable returned by a
+component triggers a synchronous TypeError. A route can handle this through
+its error component. An invalid component may already have started work
+before returning a Promise. WoodJSX cannot cancel that work.
+
+Move requests to [onMount](#async-data-loading) and return a loading view.
+Remove Promise chains from initWood, redirect and refreshPage. Use try/catch
+for startup and navigation failures. Handle asynchronous failures inside
+the event or lifecycle callback that starts the operation.
+
 ## Core principles
 
 - JSX runs immediately. Inserting a node twice moves it to the second parent.
@@ -14,22 +32,22 @@ ordinary JavaScript. The runtime has zero dependencies.
 
 ## Public API
 
-Import from `woodjsx`. This guide targets 1.0. Check `npm ls woodjsx` in
+Import from `woodjsx`. This guide targets 1.1. Check `npm ls woodjsx` in
 existing apps and generated templates before using version-specific features.
 
 | Export | Result | Contract |
 | --- | --- | --- |
 | `h(tag, props, ...children)` | Node or component result | Classic JSX factory |
 | `Fragment` | `'Fragment'` | Factory marker for `<>...</>` |
-| `initWood(App, container)` | `Promise<void>` | Mount layout, await initial route, then enable events |
+| `initWood(App, container)` | `void` | Mount layout, mount initial route, then enable events |
 | `render(container, content)` | `void` | Replace children synchronously |
 | `onUnmount(element, cleanup)` | `void` | Register a zero-argument cleanup function |
 | `Route({ path, component, errorComponent? })` | Route definition | Describe one page |
 | `Routes({ mountTo, children, errorComponent? })` | `void` | Register an array of route definitions |
-| `redirect(path)` | `Promise<void>` | Push history and mount the destination |
-| `refreshPage()` | `Promise<void>` | Remount the current route |
+| `redirect(path)` | `void` | Push history and mount the destination |
+| `refreshPage()` | `void` | Remount the current route |
 | `navigateBack()` | `void` | Request browser history traversal |
-| `followLink(event)` | `Promise<void>` or `undefined` | Handle eligible link clicks |
+| `followLink(event)` | `void` | Handle eligible link clicks |
 
 ## Quick start
 
@@ -40,8 +58,8 @@ install dependencies, and start the dev server:
 npx --yes degit sseezov/woodjsx-template my-app && cd my-app && npm install && npm run dev
 ```
 
-Check the generated package.json for the WoodJSX version. For 1.0, use the
-manual setup with a 1.0 package.
+Check the generated package.json for the WoodJSX version. For 1.1, use the
+manual setup with a 1.1 package.
 
 Replace `my-app` with your project directory name. `degit` downloads the template
 without its Git history, so there is no `.git` directory to remove.
@@ -50,10 +68,10 @@ without its Git history, so there is no `.git` directory to remove.
 
 Install WoodJSX and Vite in your project. For a local checkout, run
 `npm pack` in the framework directory and substitute the resulting tarball
-path for `woodjsx@^1` in the first command.
+path for `woodjsx@^1.1` in the first command.
 
 ```sh
-npm install woodjsx@^1
+npm install woodjsx@^1.1
 npm install -D vite@8
 ```
 
@@ -105,7 +123,7 @@ Create `src/index.js`:
 import { initWood } from 'woodjsx'
 import App from './App.jsx'
 
-await initWood(App, '#app')
+initWood(App, '#app')
 ```
 
 Create `src/App.jsx`:
@@ -182,7 +200,7 @@ function Inbox({ messages, busy }) {
 the container’s children with one DOM node or text. Wrap siblings in a
 fragment. A missing target or a Promise passed as content throws synchronously.
 Resolve data before rendering. Keep nested JSX components synchronous.
-The app entry point, route components and route error components may be async.
+The same rule applies to the app root, route pages and error components.
 
 Keep instance state in a closure, as in the counter above. Each call to
 `App()` creates a new counter. To share state between siblings, keep it in
@@ -329,7 +347,7 @@ export default function App() {
 }
 ```
 
-Call `await initWood(App, '#app')` once. A second call rejects even after a
+Call `initWood(App, '#app')` once. A second call throws even after a
 failed first attempt. With routes registered, initialization mounts the
 current page and subscribes to `popstate`. The router matches the pathname
 in registration order and removes a single trailing slash from non-root
@@ -374,12 +392,12 @@ function PageError({ error }) {
 
 If creating or rendering a page fails, its `errorComponent` receives `{ error }`.
 A route's error component takes precedence over the one on `Routes`.
-Both page and error components may be async. Errors in later event handlers
+Both components run synchronously. Errors in later event handlers
 or detached async operations are not caught by the router.
 
 Without an error component, the error propagates. Errors from the error component
 also propagate. An unknown URL without a `*` route throws a descriptive error.
-`redirect()` and `refreshPage()` return the promise for mounting the page.
+`redirect()` and `refreshPage()` finish mounting before returning.
 
 ## Common mistakes
 
@@ -391,7 +409,7 @@ also propagate. An unknown URL without a `*` route throws a descriptive error.
 | Clicking a nested icon breaks a button | Use `event.target.closest('button')` |
 | A keyboard handler never fires | Register `keydown` with `addEventListener` |
 | A timer survives navigation | Register cleanup and replace the subtree through `render()` |
-| A Promise appears as text inside JSX | Resolve it before creating child nodes |
+| A component throws a synchronous content error | Resolve it before creating child nodes |
 | A page displays “undefined” | Move route registration outside the returned JSX |
 
 ## TypeScript

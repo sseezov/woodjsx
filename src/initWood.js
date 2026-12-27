@@ -4,11 +4,11 @@ import { initRouter } from './router.js';
 
 let started = false;
 
-export async function initWood(App, selector) {
+export function initWood(App, selector) {
   if (started) throw new Error('WoodJSX: initWood() may only be called once');
   started = true;
 
-  render(selector, await App());
-  await initRouter();
+  render(selector, App());
+  initRouter();
   initListeners();
 }

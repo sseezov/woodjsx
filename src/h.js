@@ -1,3 +1,4 @@
+import { synchronous } from './synchronous.js';
 import { handlersTypes, registerHandler } from './handlers.js';
 import { registerMount } from './lifecycle.js';
 
@@ -43,7 +44,7 @@ const isSvg = (tag) => [
 const toTextNode = (child) => (
   child instanceof Node
     ? child
-    : document.createTextNode(String(child))
+    : document.createTextNode(String(synchronous(child)))
 );
 
 export function h(tag, props, ...children) {
@@ -56,7 +57,7 @@ export function h(tag, props, ...children) {
   }
 
   if (typeof tag === 'function') {
-    return tag({ ...props, children: flatChildren });
+    return synchronous(tag({ ...props, children: flatChildren }));
   }
 
   const element = isSvg(tag)

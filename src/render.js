@@ -1,3 +1,4 @@
+import { synchronous } from './synchronous.js';
 import { cleanRemovedNodes, runMounts } from './lifecycle.js';
 
 /**
@@ -5,9 +6,7 @@ import { cleanRemovedNodes, runMounts } from './lifecycle.js';
  * @param {Node | string} content
  */
 export function render(container, content) {
-  if (typeof content === 'object' && content !== null && 'then' in content && typeof content.then === 'function') {
-    throw new TypeError('WoodJSX: await content before calling render()');
-  }
+  synchronous(content);
   const parent = typeof container === 'string' ? document.querySelector(container) : container;
   if (!parent) throw new Error(`WoodJSX: container not found (${container})`);
   const previousNodes = Array.from(parent.childNodes);

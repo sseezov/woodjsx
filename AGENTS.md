@@ -14,7 +14,10 @@ Keep the runtime dependency-free and usable as native ES modules.
   cleanup and mounting. Preserve connected nodes and run all callbacks
   before reporting errors.
 - src/initWood.js guards startup. src/router.js handles history, route
-  selection, asynchronous page components and route errors.
+  selection, synchronous page components and route errors.
+- src/synchronous.js guards component results and rendered content.
+  Keep startup and navigation synchronous. Use onMount or event handlers
+  for async work and handle failures inside those callbacks.
 - Keep application-specific fetching, authentication and UI outside the runtime.
 
 ## Verification

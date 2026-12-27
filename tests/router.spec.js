@@ -1,18 +1,17 @@
 import { test, expect } from './fixtures.js';
 
-test('redirect, back and refresh handle dynamic routes and async pages', async ({ page }) => {
+test('redirect, back and refresh handle dynamic routes synchronously', async ({ page }) => {
   await page.evaluate(async () => {
     const { h, Routes, Route, initRouter } = core;
     window.visits = 0;
     Routes({ mountTo: '#app', children: [
       Route({ path: '/home', component: () => h('h1', null, 'Home') }),
-      Route({ path: '/users/:id', component: async () => {
-        await Promise.resolve();
+      Route({ path: '/users/:id', component: () => {
         return h('h1', null, `User ${location.pathname.split('/').pop()}, visit ${++window.visits}`);
       } }),
     ] });
     history.replaceState({}, '', '/home');
-    await initRouter();
+    initRouter();
   });
   await expect(page.getByRole('heading')).toHaveText('Home');
   await page.evaluate(() => core.redirect('/users/42/'));
@@ -40,7 +39,8 @@ test('wildcard handles unknown URLs but never shadows a regular route', async ({
       Route({ path: '*', component: () => 'Not found' }),
       Route({ path: '/home', component: () => 'Home' }),
     ] });
-    return core.redirect('/home');
+    history.replaceState({}, '', '/home');
+    core.initRouter();
   });
   await expect(page.locator('#app')).toHaveText('Home');
   await page.evaluate(() => core.redirect('/missing'));
@@ -50,24 +50,24 @@ test('wildcard handles unknown URLs but never shadows a regular route', async ({
 });
 
 for (const asyncPage of [false, true]) {
-  test(`shared error component handles ${asyncPage ? 'async rejection' : 'synchronous throw'} and navigation recovers`, async ({ page }) => {
+  test(`shared error component handles ${asyncPage ? 'invalid async component' : 'synchronous throw'} and navigation recovers`, async ({ page }) => {
     await page.evaluate(async (asyncPage) => {
       const { h, Routes, Route, redirect } = core;
       const failure = new Error('Page failed');
       const fail = () => { throw failure; };
-      Routes({ mountTo: '#app', errorComponent: async ({ error }) => {
-        if (error !== failure) throw new Error('Original error was lost');
-        return h('p', { role: 'alert' }, error.message);
+      Routes({ mountTo: '#app', errorComponent: ({ error }) => {
+        if (asyncPage ? !(error instanceof TypeError) : error !== failure) throw new Error('Original error was lost');
+        return h('p', { role: 'alert' }, asyncPage ? error.name : error.message);
       }, children: [
         Route({ path: '/home', component: () => h('button', { onClick: () => {} }, 'Home') }),
         Route({ path: '/broken', component: asyncPage ? async () => fail() : fail }),
       ] });
-      await redirect('/home');
-      await redirect('/broken');
+      redirect('/home');
+      redirect('/broken');
     }, asyncPage);
-    await expect(page.getByRole('alert')).toHaveText('Page failed');
+    await expect(page.getByRole('alert')).toHaveText(asyncPage ? 'TypeError' : 'Page failed');
     await page.evaluate(() => core.refreshPage());
-    await expect(page.getByRole('alert')).toHaveText('Page failed');
+    await expect(page.getByRole('alert')).toHaveText(asyncPage ? 'TypeError' : 'Page failed');
     await page.evaluate(() => core.redirect('/home'));
     await expect(page.getByRole('button')).toHaveText('Home');
   });
@@ -94,11 +94,11 @@ test('missing handlers and failing error components propagate errors', async ({ 
     Routes({ mountTo: '#app', children: [
       Route({ path: '/broken', component: () => { throw new Error('Page failed'); } }),
       Route({ path: '/boundary', component: () => { throw new Error('Page failed'); },
-        errorComponent: async () => { throw new Error('Error component failed'); } }),
+        errorComponent: () => { throw new Error('Error component failed'); } }),
     ] });
     const messages = [];
     for (const path of ['/missing', '/broken', '/boundary']) {
-      try { await redirect(path); } catch (error) { messages.push(error.message); }
+      try { redirect(path); } catch (error) { messages.push(error.message); }
     }
     return messages;
   });
@@ -146,4 +146,27 @@ test('followLink handles nested clicks and leaves modified clicks alone', async 
   })).toBe(false);
   await page.locator('span').click();
   await expect(page.locator('#app')).toHaveText('Done');
+});
+
+test('a late page and async error view cannot overwrite the next route', async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const { Routes, Route, redirect } = core;
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    Routes({ mountTo: '#app', children: [
+      Route({ path: '/slow', component: () => pending }),
+      Route({ path: '/error', component: () => { throw Error('failed'); }, errorComponent: () => pending }),
+      Route({ path: '/next', component: () => 'Next' }),
+    ] });
+    const errors = [];
+    for (const path of ['/slow', '/error']) {
+      try { redirect(path); } catch (error) { errors.push(error.name); }
+    }
+    redirect('/next');
+    const app = document.querySelector('#app');
+    const first = app.textContent;
+    finish('Late');
+    await pending;
+    return [errors, first, app.textContent];
+  })).toEqual([['TypeError', 'TypeError'], 'Next', 'Next']);
 });

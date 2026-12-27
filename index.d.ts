@@ -2,7 +2,6 @@
 export type Content = Node | string | number | boolean
 export type Container = string | Element
 export type Child = Content | null | undefined
-type Awaitable<T> = T | PromiseLike<T>
 
 type Attribute = string | number | boolean | null | undefined
 type DataKeys<T> = {
@@ -34,7 +33,7 @@ export const Fragment: 'Fragment'
 export function h(tag: typeof Fragment, props: null, ...children: (Child | readonly Child[])[]): DocumentFragment
 export function h<K extends keyof Tags>(tag: K, props: DOMProps<Tags[K]> | null, ...children: (Child | readonly Child[])[]): Tags[K]
 export function h(tag: string, props: DOMProps | null, ...children: (Child | readonly Child[])[]): Element
-export function h<P, R>(component: (props: P & { children: Child[] }) => R, props: P, ...children: (Child | readonly Child[])[]): R
+export function h<P, R extends Child | RouteDefinition | void>(component: (props: P & { children: Child[] }) => R, props: P, ...children: (Child | readonly Child[])[]): R
 
 /** Scoped to the classic JSX factory. */
 export namespace h {
@@ -51,14 +50,14 @@ export namespace h {
 /** Replaces children synchronously. Throws for a missing container or a Promise. */
 export function render(container: Container, content: Content): void
 /** Call once after registering routes or register them inside App. */
-export function initWood(App: () => Awaitable<Content>, container: Container): Promise<void>
+export function initWood(App: () => Content, container: Container): void
 export function onUnmount(element: Element, cleanup: () => void): void
 
 export type RouteParams = Record<string, string>
-export type ErrorComponent = (props: { error: unknown }) => Awaitable<Content>
+export type ErrorComponent = (props: { error: unknown }) => Content
 export interface RouteDefinition {
   path: string
-  component: (params: RouteParams) => Awaitable<Content>
+  component: (params: RouteParams) => Content
   errorComponent?: ErrorComponent
 }
 export function Route(props: RouteDefinition): RouteDefinition
@@ -67,7 +66,7 @@ export function Routes(props: {
   children: readonly RouteDefinition[] | Node | readonly Node[]
   errorComponent?: ErrorComponent
 }): void
-export function redirect(path: string | URL): Promise<void>
-export function followLink(event: MouseEvent): Promise<void> | void
+export function redirect(path: string | URL): void
+export function followLink(event: MouseEvent): void
 export function navigateBack(): void
-export function refreshPage(): Promise<void>
+export function refreshPage(): void
